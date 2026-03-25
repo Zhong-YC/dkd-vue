@@ -1,6 +1,6 @@
 <template>
   <div class="app-container">
-    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="68px">
+    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="90px">
       <el-form-item label="合作商名称" prop="partnerName">
         <el-input
           v-model="queryParams.partnerName"
@@ -59,16 +59,25 @@
 
     <el-table v-loading="loading" :data="partnerList" @selection-change="handleSelectionChange">
       <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="主键id" align="center" prop="id" />
+      <el-table-column label="序号" type="index" width="50" align="center" prop="id" />
       <el-table-column label="合作商名称" align="center" prop="partnerName" />
+      <el-table-column label="点位数" align="center" prop="nodeCount" />
+      <el-table-column label="账号" align="center" prop="account" />
+      <el-table-column label="分成比例" align="center" prop="profitRatio" >
+        <template #default="scope">
+          {{ scope.row.profitRatio }}%
+        </template>
+      </el-table-column>
       <el-table-column label="联系人" align="center" prop="contactPerson" />
       <el-table-column label="联系电话" align="center" prop="contactPhone" />
-      <el-table-column label="分成比例" align="center" prop="profitRatio" />
-      <el-table-column label="账号" align="center" prop="account" />
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+
+      <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width ='300px'>
         <template #default="scope">
-          <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['manage:partner:edit']">修改</el-button>
-          <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['manage:partner:remove']">删除</el-button>
+          <el-button link type="primary" @click="resetPwd(scope.row)" v-hasPermi="['manage:partner:edit']">重置密码</el-button>
+          <el-button link type="primary" @click="getPartnerInfo(scope.row)" v-hasPermi="['manage:partner:query']">查看详情</el-button>
+          <el-button link type="primary" @click="handleUpdate(scope.row)" v-hasPermi="['manage:partner:edit']">修改</el-button>
+          <el-button link type="primary" @click="handleDelete(scope.row)" v-hasPermi="['manage:partner:remove']">删除</el-button>
+          
         </template>
       </el-table-column>
     </el-table>
@@ -83,7 +92,7 @@
 
     <!-- 添加或修改合作商管理对话框 -->
     <el-dialog :title="title" v-model="open" width="500px" append-to-body>
-      <el-form ref="partnerRef" :model="form" :rules="rules" label-width="80px">
+      <el-form ref="partnerRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="合作商名称" prop="partnerName">
           <el-input v-model="form.partnerName" placeholder="请输入合作商名称" />
         </el-form-item>
@@ -93,14 +102,17 @@
         <el-form-item label="联系电话" prop="contactPhone">
           <el-input v-model="form.contactPhone" placeholder="请输入联系电话" />
         </el-form-item>
+        <el-form-item label="创建时间" prop="createTime" v-if="form.id!=null">
+          {{ form.createTime }}
+        </el-form-item>
         <el-form-item label="分成比例" prop="profitRatio">
           <el-input v-model="form.profitRatio" placeholder="请输入分成比例" />
         </el-form-item>
-        <el-form-item label="账号" prop="account">
+        <el-form-item label="账号" prop="account" v-if="form.id==null">
           <el-input v-model="form.account" placeholder="请输入账号" />
         </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" placeholder="请输入密码" />
+        <el-form-item label="密码" prop="password" v-if="form.id==null">
+          <el-input v-model="form.password" type="password" placeholder="请输入密码" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -110,11 +122,41 @@
         </div>
       </template>
     </el-dialog>
+
+
+    <!-- 查看合作商管理详情对话框 -->
+    <el-dialog title="合作商详情" v-model="PartnerInfoOpen" width="600px" append-to-bodyclass="partner-detail-dialog">
+  <el-descriptions :column="2" border>
+    <el-descriptions-item label="合作商名称" label-align="right" align="center">
+      <el-tag size="small">{{ form.partnerName }}</el-tag>
+    </el-descriptions-item>
+    
+    <el-descriptions-item label="联系人" label-align="right" align="center">
+      {{ form.contactPerson }}
+    </el-descriptions-item>
+    
+    <el-descriptions-item label="联系电话" label-align="right" align="center">
+      {{ form.contactPhone }}
+    </el-descriptions-item>
+    
+    <el-descriptions-item label="分成比例" label-align="right" align="center">
+      <span style="color: #67c23a; font-weight: bold;">{{ form.profitRatio }}%</span>
+    </el-descriptions-item>
+  </el-descriptions>
+
+  <template #footer>
+    <div class="dialog-footer">
+      <el-button type="primary" @click="PartnerInfoOpen = false">确 定</el-button>
+    </div>
+  </template>
+    </el-dialog>
+
+
   </div>
 </template>
 
 <script setup name="Partner">
-import { listPartner, getPartner, delPartner, addPartner, updatePartner } from "@/api/manage/partner";
+import { listPartner, getPartner, delPartner, addPartner, updatePartner, resetPartnerPwd } from "@/api/manage/partner";
 
 const { proxy } = getCurrentInstance();
 
@@ -231,6 +273,18 @@ function handleUpdate(row) {
   });
 }
 
+/*查看合作商详情*/
+const PartnerInfoOpen = ref(false);
+function getPartnerInfo(row) { 
+  reset();
+  const _id =row.id
+  getPartner(_id).then(response => {
+    form.value = response.data;
+    PartnerInfoOpen.value = true;
+  });
+
+}
+
 /** 提交按钮 */
 function submitForm() {
   proxy.$refs["partnerRef"].validate(valid => {
@@ -260,6 +314,16 @@ function handleDelete(row) {
   }).then(() => {
     getList();
     proxy.$modal.msgSuccess("删除成功");
+  }).catch(() => {});
+}
+
+/** 重置密码按钮操作 */
+function resetPwd(row) {
+  const _id = row.id
+  proxy.$modal.confirm('你确定要重置该合作商密码吗？').then(function() {
+    return resetPartnerPwd(_id);
+  }).then(() => {
+    proxy.$modal.msgSuccess("密码重置成功");
   }).catch(() => {});
 }
 
